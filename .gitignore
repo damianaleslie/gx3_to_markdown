@@ -1,0 +1,10 @@
+# PLC project files for testing
+*.gx3
+test_gx3/
+
+# Outputs from program
+output/
+
+# Python cache files
+__pycache__/
+*.pyc
