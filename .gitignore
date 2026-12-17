@@ -1,6 +1,6 @@
 # PLC project files for testing
 *.gx3
-test_gx3/
+samples/
 
 # Outputs from program
 output/
@@ -8,3 +8,7 @@ output/
 # Python cache files
 __pycache__/
 *.pyc
+
+# Claude
+.claude/
+CLAUDE.md
