@@ -5,8 +5,10 @@ this is the single file we need to fix. Everything else in the project works wit
 plain Python data (dictionaries, lists) and never imports gx3cli.
 """
 
+from importlib import metadata
 from pathlib import Path
 
+from gx3cli import gx3_module_params, gx3_program_map, gx3_project_config, gx3_rung_text
 from gx3cli.gx3_comment_store import read_comment_records
 from gx3cli.gx3_project_paths import resolve_project_root
 
@@ -51,3 +53,68 @@ def read_comment_files(root: Path) -> dict[str, dict[str, dict[int, str]]]:
         all_files[db_file.name] = comments_in_file
 
     return all_files
+
+
+def read_logic(root: Path) -> list[dict]:
+    """Read every instruction of every program as a plain dictionary.
+
+    Each dictionary has (among others): lddb (which program file), pos and step
+    (where in the program), title (the rung comment), opcode, device, condition
+    (what must be true for it to run) and operands. We ask the library for
+    comments=False because we bind comments ourselves in merge.py.
+    """
+    items = gx3_rung_text.collect(root, comments=False)
+    return gx3_rung_text.to_json(items)
+
+
+def read_program_names(root: Path) -> dict[str, str]:
+    """Map each ladder file name to the program name GX Works3 shows.
+
+    Example: {"15ffb4d670d59dc5_LDDB.db": "IL", "3a16063a71bec043_LDDB.db": "001"}
+    """
+    program_map = gx3_program_map.load_program_map(root)
+    names = {}
+    for lddb_file in sorted(root.glob("*_LDDB.db")):
+        names[lddb_file.name] = program_map.label(lddb_file.name)
+    return names
+
+
+def read_parameters(root: Path) -> dict:
+    """Read the CPU / unit / network settings and every intelligent-module parameter.
+
+    Returns {"sections": [{"title": str, "lines": [str]}], "modules": [dict]}.
+    "sections" is text the library already formatted (we keep it as-is);
+    "modules" holds one dictionary per module with its list of settings.
+    """
+    topics = ("cpu", "units", "network", "modules", "motion", "limits")
+    sections = [
+        {"title": section.title, "lines": _drop_tool_hints(section.lines)}
+        for section in gx3_project_config.collect(root, topics)
+    ]
+    modules = gx3_module_params.as_data(gx3_module_params.find_modules(root))
+    return {"sections": sections, "modules": modules}
+
+
+def library_version() -> str:
+    """Version of the gx3-cli-mcp library, for the export header."""
+    try:
+        return metadata.version("gx3-cli-mcp")
+    except metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _drop_tool_hints(lines: list[str]) -> list[str]:
+    """Remove the library's "run gx3-cli ..." hints; they mean nothing in the output.
+
+    A line ending in ":" that introduces a hint (the next line mentions gx3-cli)
+    is removed too, so no dangling headings are left behind.
+    """
+    kept = []
+    for index, line in enumerate(lines):
+        next_line = lines[index + 1] if index + 1 < len(lines) else ""
+        if "gx3-cli" in line:
+            continue
+        if line.rstrip().endswith(":") and "gx3-cli" in next_line:
+            continue
+        kept.append(line)
+    return kept
